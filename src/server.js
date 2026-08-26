@@ -10,7 +10,7 @@ app.use(express.json());
 
 // Stage 5: Swagger UI documentation
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
-
+// I seriously didn't knew that swagger Ui actually, is pretty helpful.
 // Not  a real database yet so using array
 const taskArr = [
   { id: 1, title: "Learn Express", done: false },
