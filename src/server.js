@@ -5,7 +5,7 @@ const PORT = 3000
 
 app.use(express.json());
 
-// In-memory task store
+// Not  a real database yet so using array
 const taskArr = [
   { id: 1, title: "Learn Express", done: false },
   { id: 2, title: "Build CRUD API", done: false },
@@ -27,8 +27,13 @@ app.get("/tasks", (req, res) => {
 });
 
 app.get("/tasks/:id", (req, res) => {
+  // this is amazing concept, this
+  // is called Route Parameter, there also Query Parameters, but Route 
+  // are not optional they are must, on the other hand query parameters can be wrong or empty.
   const id = Number(req.params.id);
-  const task = taskArr.find((t) => t.id === id);
+  //Any guesses why we wrapped it into a number function?
+  // because req.params.id is always a string.
+  const task = taskArr.find((t) => t.id === id);// and we are using triple equal so types must be same
 
   if (!task) {
     return res.status(404).json({ error: `Task ${req.params.id} not found` });
