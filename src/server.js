@@ -11,25 +11,55 @@ app.use(express.json());
 // Stage 5: Swagger UI documentation
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 // I seriously didn't knew that swagger Ui actually, is pretty helpful.
-// Not  a real database yet so using array
-const taskArr = [
+// Initial seed data for resets
+const initialTasks = [
   { id: 1, title: "Learn Express", done: false },
   { id: 2, title: "Build CRUD API", done: false },
   { id: 3, title: "Add Swagger Docs", done: false },
 ];
 
+// Not  a real database yet so using array
+const taskArr = initialTasks.map((t) => ({ ...t }));
+
 // Stage 1: Root & Health endpoints
 app.get("/", (req, res) => {
-  res.json({ name: "Task API", version: "1.0", endpoints: ["/tasks", "/docs"] });
+  res.json({ name: "Task API", version: "1.0", endpoints: ["/tasks", "/stats", "/docs"] });
 });
 
 app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Stage 2: Read endpoints
+// Extras: Stats endpoint
+app.get("/stats", (req, res) => {
+  const total = taskArr.length;
+  const done = taskArr.filter((t) => t.done).length;
+  const open = total - done;
+  res.json({ total, done, open });
+});
+
+// Extras: Seed & reset endpoint
+app.post("/reset", (req, res) => {
+  taskArr.length = 0;
+  taskArr.push(...initialTasks.map((t) => ({ ...t })));
+  res.json({ message: "Tasks reset to initial state", tasks: taskArr });
+});
+
+// Stage 2: Read endpoints (with query filters: ?done=true/false and ?search=term)
 app.get("/tasks", (req, res) => {
-  res.json(taskArr);
+  let result = [...taskArr];
+
+  if (req.query.done !== undefined) {
+    const isDone = req.query.done === "true";
+    result = result.filter((t) => t.done === isDone);
+  }
+
+  if (req.query.search) {
+    const query = req.query.search.toLowerCase();
+    result = result.filter((t) => t.title.toLowerCase().includes(query));
+  }
+
+  res.json(result);
 });
 
 app.get("/tasks/:id", (req, res) => {

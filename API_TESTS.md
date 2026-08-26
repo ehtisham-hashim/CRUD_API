@@ -395,3 +395,111 @@ Keep-Alive: timeout=5
 **Browser Access:**
 Open `http://localhost:3000/docs` in your web browser to view the interactive UI and test endpoints directly via "Try it out".
 
+---
+
+## Extras: Filtering, Search, Stats & Reset
+
+### 15. Task Statistics (`GET /stats`)
+Returns computed metrics for total, completed, and open tasks.
+
+**Command:**
+```bash
+curl -i http://localhost:3000/stats
+```
+
+**Response:**
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Content-Type: application/json; charset=utf-8
+Content-Length: 27
+Date: Wed, 26 Aug 2026 06:53:00 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{
+  "total": 3,
+  "done": 0,
+  "open": 3
+}
+```
+
+---
+
+### 16. Filter by Status (`GET /tasks?done=false`)
+Filters tasks matching the boolean query parameter.
+
+**Command:**
+```bash
+curl -i "http://localhost:3000/tasks?done=false"
+```
+
+**Response:**
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Content-Type: application/json; charset=utf-8
+Date: Wed, 26 Aug 2026 06:53:00 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+[
+  { "id": 1, "title": "Learn Express", "done": false },
+  { "id": 2, "title": "Build CRUD API", "done": false },
+  { "id": 3, "title": "Add Swagger Docs", "done": false }
+]
+```
+
+---
+
+### 17. Search by Keyword (`GET /tasks?search=Express`)
+Case-insensitive substring search across task titles.
+
+**Command:**
+```bash
+curl -i "http://localhost:3000/tasks?search=Express"
+```
+
+**Response:**
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Content-Type: application/json; charset=utf-8
+Date: Wed, 26 Aug 2026 06:53:00 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+[
+  { "id": 1, "title": "Learn Express", "done": false }
+]
+```
+
+---
+
+### 18. Reset Tasks (`POST /reset`)
+Restores the in-memory array back to initial 3 seed tasks.
+
+**Command:**
+```bash
+curl -i -X POST http://localhost:3000/reset
+```
+
+**Response:**
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Content-Type: application/json; charset=utf-8
+Date: Wed, 26 Aug 2026 06:53:00 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{
+  "message": "Tasks reset to initial state",
+  "tasks": [
+    { "id": 1, "title": "Learn Express", "done": false },
+    { "id": 2, "title": "Build CRUD API", "done": false },
+    { "id": 3, "title": "Add Swagger Docs", "done": false }
+  ]
+}
+```
+

@@ -3,7 +3,7 @@
   "info": {
     "title": "Task CRUD API",
     "version": "1.0.0",
-    "description": "Task management REST API with in-memory storage, Joi validation, and full CRUD support."
+    "description": "Task management REST API with in-memory storage, Joi validation, search/filtering, stats, and full CRUD support."
   },
   "servers": [
     {
@@ -29,7 +29,7 @@
                     "endpoints": {
                       "type": "array",
                       "items": { "type": "string" },
-                      "example": ["/tasks", "/docs"]
+                      "example": ["/tasks", "/stats", "/docs"]
                     }
                   }
                 }
@@ -60,10 +60,74 @@
         }
       }
     },
+    "/stats": {
+      "get": {
+        "summary": "Task statistics",
+        "description": "Returns computed counts for total, completed (done), and open tasks.",
+        "responses": {
+          "200": {
+            "description": "Task statistics summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": { "type": "integer", "example": 3 },
+                    "done": { "type": "integer", "example": 1 },
+                    "open": { "type": "integer", "example": 2 }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reset": {
+      "post": {
+        "summary": "Reset database seed",
+        "description": "Restores in-memory store back to initial 3 sample tasks.",
+        "responses": {
+          "200": {
+            "description": "Reset successful",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "message": { "type": "string", "example": "Tasks reset to initial state" },
+                    "tasks": {
+                      "type": "array",
+                      "items": { "$ref": "#/components/schemas/Task" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/tasks": {
       "get": {
-        "summary": "List all tasks",
-        "description": "Returns full list of task objects.",
+        "summary": "List tasks with optional search & filter",
+        "description": "Returns list of tasks. Supports filtering by completion status and keyword search in title.",
+        "parameters": [
+          {
+            "name": "done",
+            "in": "query",
+            "required": false,
+            "description": "Filter by done status (true or false)",
+            "schema": { "type": "boolean" }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "description": "Case-insensitive search query matching task title",
+            "schema": { "type": "string" }
+          }
+        ],
         "responses": {
           "200": {
             "description": "List of tasks",
