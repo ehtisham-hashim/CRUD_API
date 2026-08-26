@@ -1,10 +1,15 @@
 import express from "express";
 import Joi from "joi";
+import swaggerUi from "swagger-ui-express";
+import swaggerDocument from "./openapi.json" with { type: "json" };
 
 const app = express();
 const PORT = 3000
 
 app.use(express.json());
+
+// Stage 5: Swagger UI documentation
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
 // Not  a real database yet so using array
 const taskArr = [
@@ -15,7 +20,7 @@ const taskArr = [
 
 // Stage 1: Root & Health endpoints
 app.get("/", (req, res) => {
-  res.json({ name: "Task API", version: "1.0", endpoints: ["/tasks"] });
+  res.json({ name: "Task API", version: "1.0", endpoints: ["/tasks", "/docs"] });
 });
 
 app.get("/health", (req, res) => {

@@ -362,3 +362,36 @@ Keep-Alive: timeout=5
   "error": "Task 99 not found"
 }
 ```
+
+---
+
+## Stage 5: Swagger UI Documentation
+
+### 14. Interactive API Documentation (`GET /docs`)
+Serves interactive OpenAPI / Swagger UI web page.
+
+**Command:**
+```bash
+curl -i http://localhost:3000/docs/
+```
+
+**Response:**
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Content-Type: text/html; charset=utf-8
+Content-Length: 3106
+ETag: W/"c22-H8FH9nKD8DeX/nvIRrte6ZjP2a4"
+Date: Wed, 26 Aug 2026 06:46:56 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+<!DOCTYPE html>
+<html lang="en">
+... Swagger UI HTML ...
+</html>
+```
+
+**Browser Access:**
+Open `http://localhost:3000/docs` in your web browser to view the interactive UI and test endpoints directly via "Try it out".
+
