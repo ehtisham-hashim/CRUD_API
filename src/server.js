@@ -1,4 +1,5 @@
 import express from "express";
+import Joi from "joi";
 
 const app = express();
 const PORT = 3000
@@ -40,6 +41,71 @@ app.get("/tasks/:id", (req, res) => {
   }
 
   res.json(task);
+});
+
+// Stage 3: Create endpoint
+// Joi schema defines the shape and rules the request body must match:
+const createTaskSchema = Joi.object({
+  //I know I know that Joi was not in the requirements, but i wanted to test it out, that how it looks and works
+  title: Joi.string().trim().min(1).required(), // must be a non-empty string
+});
+
+app.post("/tasks", (req, res) => {
+  // Validate request body against our schema
+  const { error, value } = createTaskSchema.validate(req.body);
+
+  // If rules fail, return 400 Bad Request with the reason
+  // STill don't know how this works, maybe more time is needed.
+  if (error) {
+    return res.status(400).json({ error: error.details[0].message });
+  }
+
+  const newId = taskArr.length + 1;
+  const newTask = {
+    id: newId,
+    title: value.title,
+    done: false,
+  };
+
+  taskArr.push(newTask);
+  res.status(201).json(newTask);
+});
+
+// Stage 4: Update & Delete endpoints
+const updateTaskSchema = Joi.object({
+  title: Joi.string().trim().min(1),
+  done: Joi.boolean(),
+}).min(1); // at least title or done required
+
+app.put("/tasks/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const task = taskArr.find((t) => t.id === id);
+
+  if (!task) {
+    return res.status(404).json({ error: `Task ${req.params.id} not found` });
+  }
+
+  const { error, value } = updateTaskSchema.validate(req.body);
+  if (error) {
+    return res.status(400).json({ error: error.details[0].message });
+  }
+
+  if (value.title !== undefined) task.title = value.title;
+  if (value.done !== undefined) task.done = value.done;
+
+  res.json(task);
+});
+
+app.delete("/tasks/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const index = taskArr.findIndex((t) => t.id === id);
+
+  if (index === -1) {
+    return res.status(404).json({ error: `Task ${req.params.id} not found` });
+  }
+
+  taskArr.splice(index, 1);
+  res.status(204).send();
 });
 
 app.listen(PORT, () => {

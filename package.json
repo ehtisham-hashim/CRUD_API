@@ -21,6 +21,7 @@
   "type": "module",
   "dependencies": {
     "express": "^5.2.1",
+    "joi": "^18.2.5",
     "swagger-ui-express": "^5.0.1"
   }
 }
