@@ -4,8 +4,8 @@
   "description": "Task CRUD REST API with Node.js, Express, and Swagger UI",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js"
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
   },
   "keywords": [],
   "author": "",
