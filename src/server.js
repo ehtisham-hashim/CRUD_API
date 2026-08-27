@@ -46,37 +46,28 @@ app.post("/reset", (req, res) => {
   res.json({ message: "Tasks reset to initial state", tasks: taskArr });
 });
 
-// Stage 2: Read endpoints (with query filters: ?done=true/false and ?search=term)
+// Helper to ensure boolean done field
+const formatTask = (row) => ({
+  id: row.id,
+  title: row.title,
+  done: Boolean(row.done),
+});
+
+// Stage 2: Read endpoints (SQL-powered)
 app.get("/tasks", (req, res) => {
-  let result = [...taskArr];
-
-  if (req.query.done !== undefined) {
-    const isDone = req.query.done === "true";
-    result = result.filter((t) => t.done === isDone);
-  }
-
-  if (req.query.search) {
-    const query = req.query.search.toLowerCase();
-    result = result.filter((t) => t.title.toLowerCase().includes(query));
-  }
-
-  res.json(result);
+  const rows = db.prepare("SELECT * FROM tasks").all();
+  res.json(rows.map(formatTask));
 });
 
 app.get("/tasks/:id", (req, res) => {
-  // this is amazing concept, this
-  // is called Route Parameter, there also Query Parameters, but Route 
-  // are not optional they are must, on the other hand query parameters can be wrong or empty.
   const id = Number(req.params.id);
-  //Any guesses why we wrapped it into a number function?
-  // because req.params.id is always a string.
-  const task = taskArr.find((t) => t.id === id);// and we are using triple equal so types must be same
+  const row = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
 
-  if (!task) {
+  if (!row) {
     return res.status(404).json({ error: `Task ${req.params.id} not found` });
   }
 
-  res.json(task);
+  res.json(formatTask(row));
 });
 
 // Stage 3: Create endpoint
