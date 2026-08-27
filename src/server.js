@@ -107,9 +107,9 @@ const updateTaskSchema = Joi.object({
 
 app.put("/tasks/:id", (req, res) => {
   const id = Number(req.params.id);
-  const task = taskArr.find((t) => t.id === id);
+  const row = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
 
-  if (!task) {
+  if (!row) {
     return res.status(404).json({ error: `Task ${req.params.id} not found` });
   }
 
@@ -118,21 +118,23 @@ app.put("/tasks/:id", (req, res) => {
     return res.status(400).json({ error: error.details[0].message });
   }
 
-  if (value.title !== undefined) task.title = value.title;
-  if (value.done !== undefined) task.done = value.done;
+  const newTitle = value.title !== undefined ? value.title : row.title;
+  const newDone = value.done !== undefined ? (value.done ? 1 : 0) : row.done;
 
-  res.json(task);
+  db.prepare("UPDATE tasks SET title = ?, done = ? WHERE id = ?").run(newTitle, newDone, id);
+  const updated = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
+
+  res.json(formatTask(updated));
 });
 
 app.delete("/tasks/:id", (req, res) => {
   const id = Number(req.params.id);
-  const index = taskArr.findIndex((t) => t.id === id);
+  const info = db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
 
-  if (index === -1) {
+  if (info.changes === 0) {
     return res.status(404).json({ error: `Task ${req.params.id} not found` });
   }
 
-  taskArr.splice(index, 1);
   res.status(204).send();
 });
 
