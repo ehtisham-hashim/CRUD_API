@@ -87,14 +87,15 @@ app.post("/tasks", (req, res) => {
     return res.status(400).json({ error: error.details[0].message });
   }
 
-  const newId = taskArr.length + 1;
+  const stmt = db.prepare("INSERT INTO tasks (title, done) VALUES (?, 0)");
+  const info = stmt.run(value.title);
+
   const newTask = {
-    id: newId,
+    id: Number(info.lastInsertRowid),
     title: value.title,
     done: false,
   };
 
-  taskArr.push(newTask);
   res.status(201).json(newTask);
 });
 
