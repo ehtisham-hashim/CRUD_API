@@ -76,6 +76,8 @@ pnpm dev
 
 ## SQL Exploration & Manual Queries
 
+![DB Browser for SQLite Screenshot](./public/image.png)
+
 You can inspect and query `tasks.db` directly using **DB Browser for SQLite** or the `sqlite3` CLI:
 
 ```sql
