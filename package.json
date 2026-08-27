@@ -20,6 +20,7 @@
   "packageManager": "pnpm@11.24.0",
   "type": "module",
   "dependencies": {
+    "better-sqlite3": "^13.0.3",
     "express": "^5.2.1",
     "joi": "^18.2.5",
     "swagger-ui-express": "^5.0.1"

@@ -2,6 +2,7 @@ import express from "express";
 import Joi from "joi";
 import swaggerUi from "swagger-ui-express";
 import swaggerDocument from "./openapi.json" with { type: "json" };
+import db from "./db.js";
 
 const app = express();
 const PORT = 3000
