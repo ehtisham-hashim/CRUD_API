@@ -14,13 +14,10 @@ app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 // I seriously didn't knew that swagger Ui actually, is pretty helpful.
 // Initial seed data for resets
 const initialTasks = [
-  { id: 1, title: "Learn Express", done: false },
-  { id: 2, title: "Build CRUD API", done: false },
-  { id: 3, title: "Add Swagger Docs", done: false },
+  { title: "Learn Express", done: 0 },
+  { title: "Build CRUD API", done: 0 },
+  { title: "Add Swagger Docs", done: 0 },
 ];
-
-// Not  a real database yet so using array
-const taskArr = initialTasks.map((t) => ({ ...t }));
 
 // Stage 1: Root & Health endpoints
 app.get("/", (req, res) => {
@@ -31,19 +28,28 @@ app.get("/health", (req, res) => {
   res.json({ status: "ok" });
 });
 
-// Extras: Stats endpoint
+// Extras: Stats endpoint (SQL COUNT)
 app.get("/stats", (req, res) => {
-  const total = taskArr.length;
-  const done = taskArr.filter((t) => t.done).length;
+  const total = db.prepare("SELECT COUNT(*) as count FROM tasks").get().count;
+  const done = db.prepare("SELECT COUNT(*) as count FROM tasks WHERE done = 1").get().count;
   const open = total - done;
   res.json({ total, done, open });
 });
 
-// Extras: Seed & reset endpoint
+// Extras: Seed & reset endpoint (SQL Transaction)
 app.post("/reset", (req, res) => {
-  taskArr.length = 0;
-  taskArr.push(...initialTasks.map((t) => ({ ...t })));
-  res.json({ message: "Tasks reset to initial state", tasks: taskArr });
+  const resetTransaction = db.transaction(() => {
+    db.prepare("DELETE FROM tasks").run();
+    db.prepare("DELETE FROM sqlite_sequence WHERE name = 'tasks'").run();
+    const insert = db.prepare("INSERT INTO tasks (title, done) VALUES (?, ?)");
+    for (const task of initialTasks) {
+      insert.run(task.title, task.done);
+    }
+  });
+
+  resetTransaction();
+  const rows = db.prepare("SELECT * FROM tasks").all();
+  res.json({ message: "Tasks reset to initial state", tasks: rows.map(formatTask) });
 });
 
 // Helper to ensure boolean done field
@@ -53,9 +59,26 @@ const formatTask = (row) => ({
   done: Boolean(row.done),
 });
 
-// Stage 2: Read endpoints (SQL-powered)
+// Stage 2: Read endpoints (SQL-powered with query filters: ?done= & ?search=)
 app.get("/tasks", (req, res) => {
-  const rows = db.prepare("SELECT * FROM tasks").all();
+  const conditions = [];
+  const params = [];
+
+  if (req.query.done !== undefined) {
+    conditions.push("done = ?");
+    params.push(req.query.done === "true" ? 1 : 0);
+  }
+
+  if (req.query.search) {
+    conditions.push("title LIKE ?");
+    params.push(`%${req.query.search}%`);
+  }
+
+  const query = conditions.length > 0
+    ? `SELECT * FROM tasks WHERE ${conditions.join(" AND ")}`
+    : "SELECT * FROM tasks";
+
+  const rows = db.prepare(query).all(...params);
   res.json(rows.map(formatTask));
 });
 
