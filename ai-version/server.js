@@ -1,9 +1,12 @@
+import "dotenv/config";
 import express from "express";
+import pg from "pg";
 import swaggerUi from "swagger-ui-express";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
+const { Pool } = pg;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
@@ -12,119 +15,118 @@ const PORT = process.env.PORT || 3001;
 
 app.use(express.json());
 
-// Load OpenAPI Documentation
+// OpenAPI spec
 const swaggerDocument = JSON.parse(
   fs.readFileSync(path.join(__dirname, "openapi.json"), "utf-8")
 );
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 
-// In-memory Task Database
-let tasks = [
-  { id: 1, title: "Learn Express", done: false },
-  { id: 2, title: "Build CRUD API", done: false },
-  { id: 3, title: "Add Swagger Docs", done: false },
-];
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL || "postgres://postgres:dev@db:5432/tasks",
+});
 
-let nextId = 4;
+async function initDB() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS tasks (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      done BOOLEAN NOT NULL DEFAULT FALSE
+    )
+  `);
 
-// 1. Root & Health
+  const { rows } = await pool.query("SELECT COUNT(*) FROM tasks");
+  if (parseInt(rows[0].count, 10) === 0) {
+    await pool.query(
+      "INSERT INTO tasks (title, done) VALUES ($1, $2), ($3, $4), ($5, $6)",
+      [
+        "Learn Express", false,
+        "Build CRUD API", false,
+        "Add Swagger Docs", false,
+      ]
+    );
+  }
+}
+
 app.get("/", (req, res) => {
-  res.json({
-    name: "Task API (AI Version)",
-    version: "1.0.0",
-    endpoints: ["/tasks", "/docs"],
-  });
+  res.json({ name: "Task API (AI Version)", version: "1.0.0", endpoints: ["/tasks", "/docs"] });
 });
 
-app.get("/health", (req, res) => {
-  res.status(200).json({ status: "ok" });
+app.get("/health", async (req, res) => {
+  try {
+    await pool.query("SELECT 1");
+    res.status(200).json({ status: "ok", db: "connected" });
+  } catch (err) {
+    res.status(500).json({ status: "error", error: err.message });
+  }
 });
 
-// 2. Read All Tasks
-app.get("/tasks", (req, res) => {
-  res.json(tasks);
+app.get("/tasks", async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM tasks ORDER BY id ASC");
+  res.json(rows);
 });
 
-// 3. Read Single Task
-app.get("/tasks/:id", (req, res) => {
+app.get("/tasks/:id", async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const task = tasks.find((t) => t.id === id);
-
-  if (!task) {
+  const { rows } = await pool.query("SELECT * FROM tasks WHERE id = $1", [id]);
+  if (rows.length === 0) {
     return res.status(404).json({ error: `Task with ID ${id} not found` });
   }
-
-  res.json(task);
+  res.json(rows[0]);
 });
 
-// 4. Create Task
-app.post("/tasks", (req, res) => {
+app.post("/tasks", async (req, res) => {
   const { title } = req.body;
-
   if (!title || typeof title !== "string" || title.trim() === "") {
     return res.status(400).json({ error: "Title is required and cannot be empty" });
   }
 
-  const newTask = {
-    id: nextId++,
-    title: title.trim(),
-    done: false,
-  };
-
-  tasks.push(newTask);
-  res.status(201).json(newTask);
+  const { rows } = await pool.query(
+    "INSERT INTO tasks (title, done) VALUES ($1, $2) RETURNING *",
+    [title.trim(), false]
+  );
+  res.status(201).json(rows[0]);
 });
 
-// 5. Update Task
-app.put("/tasks/:id", (req, res) => {
+app.put("/tasks/:id", async (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const task = tasks.find((t) => t.id === id);
-
-  if (!task) {
-    return res.status(404).json({ error: `Task with ID ${id} not found` });
-  }
-
   const { title, done } = req.body;
 
   if (title === undefined && done === undefined) {
     return res.status(400).json({ error: "Provide title or done to update" });
   }
 
-  if (title !== undefined) {
-    if (typeof title !== "string" || title.trim() === "") {
-      return res.status(400).json({ error: "Title cannot be empty string" });
-    }
-    task.title = title.trim();
-  }
-
-  if (done !== undefined) {
-    if (typeof done !== "boolean") {
-      return res.status(400).json({ error: "Done must be a boolean" });
-    }
-    task.done = done;
-  }
-
-  res.json(task);
-});
-
-// 6. Delete Task
-app.delete("/tasks/:id", (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const initialLength = tasks.length;
-  tasks = tasks.filter((t) => t.id !== id);
-
-  if (tasks.length === initialLength) {
+  const existing = await pool.query("SELECT * FROM tasks WHERE id = $1", [id]);
+  if (existing.rows.length === 0) {
     return res.status(404).json({ error: `Task with ID ${id} not found` });
   }
 
+  const newTitle = title !== undefined ? title.trim() : existing.rows[0].title;
+  const newDone = done !== undefined ? Boolean(done) : existing.rows[0].done;
+
+  const { rows } = await pool.query(
+    "UPDATE tasks SET title = $1, done = $2 WHERE id = $3 RETURNING *",
+    [newTitle, newDone, id]
+  );
+  res.json(rows[0]);
+});
+
+app.delete("/tasks/:id", async (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const result = await pool.query("DELETE FROM tasks WHERE id = $1", [id]);
+  if (result.rowCount === 0) {
+    return res.status(404).json({ error: `Task with ID ${id} not found` });
+  }
   res.status(204).send();
 });
 
-// Only listen when run directly
-if (process.env.NODE_ENV !== "test") {
-  app.listen(PORT, () => {
-    console.log(`AI version running at http://localhost:${PORT}`);
-  });
-}
+initDB().then(() => {
+  if (process.env.NODE_ENV !== "test") {
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`AI version running on http://0.0.0.0:${PORT}`);
+    });
+  }
+}).catch((err) => {
+  console.error("AI DB init failed:", err);
+});
 
 export default app;
