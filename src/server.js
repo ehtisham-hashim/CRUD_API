@@ -1,139 +1,114 @@
+import "dotenv/config";
 import express from "express";
 import Joi from "joi";
 import swaggerUi from "swagger-ui-express";
 import swaggerDocument from "./openapi.json" with { type: "json" };
-import db from "./db.js";
+import { initDb, taskRepository } from "./db.js";
 
 const app = express();
-const PORT = 3000
+const PORT = process.env.PORT || 3000;
 
 app.use(express.json());
 
-// Stage 5: Swagger UI documentation
+// Swagger UI documentation
 app.use("/docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
-// I seriously didn't knew that swagger Ui actually, is pretty helpful.
-// Initial seed data for resets
-const initialTasks = [
-  { title: "Learn Express", done: 0 },
-  { title: "Build CRUD API", done: 0 },
-  { title: "Add Swagger Docs", done: 0 },
-];
 
-// Stage 1: Root & Health endpoints
+// Root & Health endpoints
 app.get("/", (req, res) => {
-  res.json({ name: "Task API", version: "1.0", endpoints: ["/tasks", "/stats", "/docs"] });
+  res.json({
+    name: "Task API",
+    version: "1.0",
+    storage: "PostgreSQL",
+    endpoints: ["/tasks", "/stats", "/health", "/docs"],
+  });
 });
 
-app.get("/health", (req, res) => {
-  res.json({ status: "ok" });
+app.get("/health", async (req, res) => {
+  try {
+    await taskRepository.ping();
+    res.json({ status: "ok", db: "ok" });
+  } catch (err) {
+    res.status(503).json({ status: "error", db: "unreachable", error: err.message });
+  }
 });
 
 // Extras: Stats endpoint (SQL COUNT)
-app.get("/stats", (req, res) => {
-  const total = db.prepare("SELECT COUNT(*) as count FROM tasks").get().count;
-  const done = db.prepare("SELECT COUNT(*) as count FROM tasks WHERE done = 1").get().count;
-  const open = total - done;
-  res.json({ total, done, open });
+app.get("/stats", async (req, res) => {
+  try {
+    const stats = await taskRepository.getStats();
+    res.json(stats);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to fetch stats", details: err.message });
+  }
 });
 
 // Extras: Seed & reset endpoint (SQL Transaction)
-app.post("/reset", (req, res) => {
-  const resetTransaction = db.transaction(() => {
-    db.prepare("DELETE FROM tasks").run();
-    db.prepare("DELETE FROM sqlite_sequence WHERE name = 'tasks'").run();
-    const insert = db.prepare("INSERT INTO tasks (title, done) VALUES (?, ?)");
-    for (const task of initialTasks) {
-      insert.run(task.title, task.done);
-    }
-  });
-
-  resetTransaction();
-  const rows = db.prepare("SELECT * FROM tasks").all();
-  res.json({ message: "Tasks reset to initial state", tasks: rows.map(formatTask) });
-});
-
-// Helper to ensure boolean done field
-const formatTask = (row) => ({
-  id: row.id,
-  title: row.title,
-  done: Boolean(row.done),
-});
-
-// Stage 2: Read endpoints (SQL-powered with query filters: ?done= & ?search=)
-app.get("/tasks", (req, res) => {
-  const conditions = [];
-  const params = [];
-
-  if (req.query.done !== undefined) {
-    conditions.push("done = ?");
-    params.push(req.query.done === "true" ? 1 : 0);
+app.post("/reset", async (req, res) => {
+  try {
+    const tasks = await taskRepository.reset();
+    res.json({ message: "Tasks reset to initial state", tasks });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to reset database", details: err.message });
   }
-
-  if (req.query.search) {
-    conditions.push("title LIKE ?");
-    params.push(`%${req.query.search}%`);
-  }
-
-  const query = conditions.length > 0
-    ? `SELECT * FROM tasks WHERE ${conditions.join(" AND ")}`
-    : "SELECT * FROM tasks";
-
-  const rows = db.prepare(query).all(...params);
-  res.json(rows.map(formatTask));
 });
 
-app.get("/tasks/:id", (req, res) => {
+// Stage 2: Read endpoints (Postgres-powered with query filters: ?done= & ?search=)
+app.get("/tasks", async (req, res) => {
+  try {
+    const { done, search } = req.query;
+    const tasks = await taskRepository.getAll({ done, search });
+    res.json(tasks);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to fetch tasks", details: err.message });
+  }
+});
+
+app.get("/tasks/:id", async (req, res) => {
   const id = Number(req.params.id);
-  const row = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
-
-  if (!row) {
-    return res.status(404).json({ error: `Task ${req.params.id} not found` });
+  if (isNaN(id)) {
+    return res.status(400).json({ error: "Task ID must be a number" });
   }
 
-  res.json(formatTask(row));
+  try {
+    const task = await taskRepository.getById(id);
+    if (!task) {
+      return res.status(404).json({ error: `Task ${req.params.id} not found` });
+    }
+    res.json(task);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to fetch task", details: err.message });
+  }
 });
 
 // Stage 3: Create endpoint
-// Joi schema defines the shape and rules the request body must match:
 const createTaskSchema = Joi.object({
-  //I know I know that Joi was not in the requirements, but i wanted to test it out, that how it looks and works
-  title: Joi.string().trim().min(1).required(), // must be a non-empty string
+  title: Joi.string().trim().min(1).required(),
 });
 
-app.post("/tasks", (req, res) => {
-  // Validate request body against our schema
+app.post("/tasks", async (req, res) => {
   const { error, value } = createTaskSchema.validate(req.body);
-
-  // If rules fail, return 400 Bad Request with the reason
-  // STill don't know how this works, maybe more time is needed.
   if (error) {
     return res.status(400).json({ error: error.details[0].message });
   }
 
-  const stmt = db.prepare("INSERT INTO tasks (title, done) VALUES (?, 0)");
-  const info = stmt.run(value.title);
-
-  const newTask = {
-    id: Number(info.lastInsertRowid),
-    title: value.title,
-    done: false,
-  };
-
-  res.status(201).json(newTask);
+  try {
+    const newTask = await taskRepository.create(value.title);
+    res.status(201).json(newTask);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to create task", details: err.message });
+  }
 });
 
-// Stage 4: Update & Delete endpoints
+// Stage 3: Update & Delete endpoints
 const updateTaskSchema = Joi.object({
   title: Joi.string().trim().min(1),
   done: Joi.boolean(),
-}).min(1); // at least title or done required
+}).min(1);
 
-app.put("/tasks/:id", (req, res) => {
+app.put("/tasks/:id", async (req, res) => {
   const id = Number(req.params.id);
-  const row = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
-
-  if (!row) {
-    return res.status(404).json({ error: `Task ${req.params.id} not found` });
+  if (isNaN(id)) {
+    return res.status(400).json({ error: "Task ID must be a number" });
   }
 
   const { error, value } = updateTaskSchema.validate(req.body);
@@ -141,26 +116,49 @@ app.put("/tasks/:id", (req, res) => {
     return res.status(400).json({ error: error.details[0].message });
   }
 
-  const newTitle = value.title !== undefined ? value.title : row.title;
-  const newDone = value.done !== undefined ? (value.done ? 1 : 0) : row.done;
-
-  db.prepare("UPDATE tasks SET title = ?, done = ? WHERE id = ?").run(newTitle, newDone, id);
-  const updated = db.prepare("SELECT * FROM tasks WHERE id = ?").get(id);
-
-  res.json(formatTask(updated));
+  try {
+    const updated = await taskRepository.update(id, value);
+    if (!updated) {
+      return res.status(404).json({ error: `Task ${req.params.id} not found` });
+    }
+    res.json(updated);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to update task", details: err.message });
+  }
 });
 
-app.delete("/tasks/:id", (req, res) => {
+app.delete("/tasks/:id", async (req, res) => {
   const id = Number(req.params.id);
-  const info = db.prepare("DELETE FROM tasks WHERE id = ?").run(id);
-
-  if (info.changes === 0) {
-    return res.status(404).json({ error: `Task ${req.params.id} not found` });
+  if (isNaN(id)) {
+    return res.status(400).json({ error: "Task ID must be a number" });
   }
 
-  res.status(204).send();
+  try {
+    const deleted = await taskRepository.delete(id);
+    if (!deleted) {
+      return res.status(404).json({ error: `Task ${req.params.id} not found` });
+    }
+    res.status(204).send();
+  } catch (err) {
+    res.status(500).json({ error: "Failed to delete task", details: err.message });
+  }
 });
 
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-});
+// Start server after DB initialization
+async function startServer() {
+  try {
+    await initDb();
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`Server running at http://0.0.0.0:${PORT}`);
+    });
+  } catch (err) {
+    console.error("Failed to initialize database and start server:", err);
+    process.exit(1);
+  }
+}
+
+if (process.env.NODE_ENV !== "test") {
+  startServer();
+}
+
+export default app;
